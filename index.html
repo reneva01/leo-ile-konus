@@ -274,14 +274,14 @@ const TOPICS=[
  {id:'numbers',tr:'Sayılar',sub:'Numbers',ic:'🔢',col:'#2bb673',items:[
   [N(1),'one',['one','1','won']],[N(2),'two',['two','2','to','too']],[N(3),'three',['three','3','tree']],[N(4),'four',['four','4','for']],[N(5),'five',['five','5']],[N(6),'six',['six','6']]]},
  {id:'chat',tr:'Sohbet',sub:"Let's talk",ic:'💬',col:'#8e5cf7',chat:true,items:[
-  ['👋','Hello!',null,"Hello! I'm Leo. Say hello to me!",'Merhaba de: "Hello!"',t=>/\b(hello|hi|hey|hallo|helo)\b/.test(t),()=>"Hi friend! Yay!"],
+  ['👋','Hello!',null,"Hello! I'm Leo. Say hello to me!",'Merhaba de: "Hello!"',t=>/\b(hello|hi|hey|hallo|helo)\b/.test(t),()=>"Great job!"],
   ['🙂','My name is …',null,"What's your name?",'Adını söyle: "My name is …"',t=>t.split(' ').filter(Boolean).length>=1,(t)=>{const m=t.match(/(?:name is|i am|i'm|im)\s+(\w+)/);return m?`Nice to meet you, ${cap(m[1])}!`:'Nice to meet you!'}],
-  ['😊',"I'm fine!",null,'How are you?','"I\'m fine" ya da "I\'m happy" de',t=>/\b(fine|good|great|ok|okay|happy|well|super|nice)\b/.test(t),()=>"I'm happy too!"],
-  ['🎂',"I'm … years old",null,'How old are you?','Yaşını söyle: "I\'m six"',t=>/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/.test(t),()=>'Wow, great!'],
-  ['🌈','My favourite colour is …',null,"What's your favourite colour?",'Sevdiğin rengi söyle: "Blue!"',t=>/\b(red|blue|green|yellow|pink|black|white|orange|purple|brown|gray|grey)\b/.test(t),(t)=>{const m=t.match(/\b(red|blue|green|yellow|pink|black|white|orange|purple|brown|gray|grey)\b/);return m?`${cap(m[1])}? I love ${m[1]} too!`:'Nice!'}],
-  ['🤗','Goodbye!',null,'Goodbye, my friend!','Hoşça kal de: "Goodbye!" ya da "Bye!"',t=>/\b(bye|goodbye|good bye|see you)\b/.test(t),()=>'Bye bye! See you soon!']]}
+  ['😊',"I'm fine!",null,'How are you?','"I\'m fine" ya da "I\'m happy" de',t=>/\b(fine|good|great|ok|okay|happy|well|super|nice)\b/.test(t),()=>"Super!"],
+  ['🎂',"I'm … years old",null,'How old are you?','Yaşını söyle: "I\'m six"',t=>/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/.test(t),()=>'Well done!'],
+  ['🌈','My favourite colour is …',null,"What's your favourite colour?",'Sevdiğin rengi söyle: "Blue!"',t=>/\b(red|blue|green|yellow|pink|black|white|orange|purple|brown|gray|grey)\b/.test(t),(t)=>{const m=t.match(/\b(red|blue|green|yellow|pink|black|white|orange|purple|brown|gray|grey)\b/);return m?`${cap(m[1])}! Great job!`:'Great job!'}],
+  ['🤗','Goodbye!',null,'Goodbye, my friend!','Hoşça kal de: "Goodbye!" ya da "Bye!"',t=>/\b(bye|goodbye|good bye|see you)\b/.test(t),()=>'Hooray! You are a star!']]}
 ];
-const PRAISE=['Great job!','Super!','Well done!','Amazing!','Yes! Perfect!','You did it!'];
+const PRAISE=['Great job!','Super!','Well done!'];
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 
 let save={};try{save=JSON.parse(localStorage.getItem('leo-stars')||'{}')}catch(e){}
@@ -303,13 +303,32 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const canRec=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
 let stream=null,rec=null,sr=null,listening=false,recs={},player=new Audio();
 const speakingFox=on=>document.querySelectorAll('.fox').forEach(f=>f.classList.toggle('talk',on));
+const VP=new Audio();
+const VOICE={"Hi! I'm Leo. Let's go on a long road together!":'greet',"Hello! I'm Leo. Say hello to me!":'chat_hello',"What's your name?":'chat_name','How are you?':'chat_howareyou','How old are you?':'chat_howold',"What's your favourite colour?":'chat_colour','Goodbye, my friend!':'chat_goodbye','Great job!':'great','Super!':'super','Well done!':'welldone','Try again!':'tryagain','Hooray! You are a star!':'star','Nice to meet you!':'nicemeet'};
+const WORDS=new Set('cat dog fish bird duck cow apple banana orange grapes strawberry lemon red blue green yellow pink black one two three four five six'.split(' '));
+function keysFor(t){
+ if(VOICE[t])return [VOICE[t]];
+ let m;
+ if(m=t.match(/^Say: (\w+)!$/))return WORDS.has(m[1])?[m[1]]:null;
+ if(m=t.match(/^Try again! (\w+)!$/))return WORDS.has(m[1])?['tryagain',m[1]]:null;
+ if(m=t.match(/^Good try! Listen: (\w+)\./))return WORDS.has(m[1])?['goodtry',m[1]]:null;
+ if(/^Good try!/.test(t))return ['goodtry'];
+ if(/^Nice to meet you/.test(t))return ['nicemeet'];
+ if(/Great job!$/.test(t))return ['great'];
+ return null;
+}
+function playKey(k){return new Promise((res,rej)=>{VP.onended=res;VP.onerror=rej;VP.src='voice/'+k+'.mp3';VP.volume=1;VP.play().catch(rej)})}
+function preloadVoice(){if(window._vpre)return;window._vpre=[...Object.values(VOICE),...WORDS,'goodtry'].map(k=>{const a=new Audio();a.preload='auto';a.src='voice/'+k+'.mp3';return a})}
+async function tts(text){if(!('speechSynthesis' in window))return;await new Promise(r=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.85;u.pitch=1.2;u.volume=1;u.onend=r;u.onerror=r;speechSynthesis.speak(u);setTimeout(r,6000)})}
 async function say(text){
  speakingFox(true);
- try{if('speechSynthesis' in window){await new Promise(r=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.85;u.pitch=1.2;u.volume=1;u.onend=r;u.onerror=r;speechSynthesis.speak(u);setTimeout(r,6000)})}}catch(e){}
+ const keys=keysFor(text);
+ try{if(keys){for(const k of keys)await playKey(k)}else await tts(text)}
+ catch(e){try{await tts(text)}catch(_){}}
  speakingFox(false);
 }
 function stopListen(){try{sr&&sr.stop()}catch(e){}try{rec&&rec.state==='recording'&&rec.stop()}catch(e){}}
-function stopAll(){try{speechSynthesis.cancel()}catch(e){}try{player.pause()}catch(e){}stopListen();speakingFox(false)}
+function stopAll(){try{speechSynthesis.cancel()}catch(e){}try{VP.pause()}catch(e){}try{player.pause()}catch(e){}stopListen();speakingFox(false)}
 
 // --- animation & sound ---
 let ac=null,muted=false;
@@ -372,7 +391,7 @@ async function result(ok,text){
  }else{
   tries++;oops();
   if(tries>=2){const l=T.chat?`Good try! You can say: ${it[1].replace('…','')}`:`Good try! Listen: ${it[1]}. ${it[1]}!`;$('bub').textContent=l;await say(l);await wait(900);next()}
-  else{const l=T.chat?"Hmm, can you say it again?":`Try again! ${it[1]}!`;$('bub').textContent=l;await say(l);busy=false;setMode()}
+  else{const l=T.chat?"Try again!":`Try again! ${it[1]}!`;$('bub').textContent=l;await say(l);busy=false;setMode()}
  }
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -387,7 +406,7 @@ function finish(){
  $('recs').querySelectorAll('button').forEach(b=>b.onclick=()=>play(recs[b.dataset.k]));
  $('nextBtn').style.display=i<TOPICS.length-1?'':'none';
  $('nextBtn').onclick=()=>start(i+1);
- show('done');confetti();say(got>=3?'Hooray! You are a star!':'Good job! Let\'s play again!');
+ show('done');confetti();say(got>=3?'Hooray! You are a star!':'Well done!');
 }
 function play(url){if(!url)return;stopAll();player.src=url;player.play().catch(()=>{})}
 
@@ -404,7 +423,7 @@ async function getStream(){
 let holding=false,pressT=0,micErr=false;
 async function startListen(){
  if(busy||listening)return;
- try{speechSynthesis.cancel()}catch(e){}try{player.pause()}catch(e){}speakingFox(false);
+ try{speechSynthesis.cancel()}catch(e){}try{player.pause()}catch(e){}try{VP.pause()}catch(e){}speakingFox(false);
  heardAll=[];listening=true;$('micBtn').classList.add('live');$('heard').textContent='Konuş… bitince bırak';$('par').classList.remove('on');
  const myIdx=idx;let pending=0;const done=()=>{if(--pending<=0)finishListen()};
  if(useSR){
@@ -455,7 +474,7 @@ function finishListen(){
 function confetti(){const c=$('confetti');const cols=['#ff5a5f','#2bb673','#3aa6ff','#ffd23f','#ff8a2a','#8e5cf7'];
  c.innerHTML=Array.from({length:40},()=>`<i style="left:${Math.random()*100}%;background:${cols[Math.floor(Math.random()*6)]};animation-delay:${Math.random()*.5}s"></i>`).join('');setTimeout(()=>c.innerHTML='',2300)}
 
-$('startBtn').onclick=()=>{if(canRec)getStream().then(s=>{s.getTracks().forEach(t=>t.stop());stream=null;$('stRec').textContent='açık'}).catch(e=>{$('stRec').textContent='izin verilmedi ('+e.name+')'});show('map');say("Hi! I'm Leo. Let's go on a long road together!")};
+$('startBtn').onclick=()=>{preloadVoice();if(canRec)getStream().then(s=>{s.getTracks().forEach(t=>t.stop());stream=null;$('stRec').textContent='açık'}).catch(e=>{$('stRec').textContent='izin verilmedi ('+e.name+')'});show('map');say("Hi! I'm Leo. Let's go on a long road together!")};
 $('parentBtn').onclick=()=>show('parent');
 $('resetBtn').onclick=()=>{save={};store();paintStars();$('resetBtn').textContent='Sıfırlandı ✓'};
 paintStars();
