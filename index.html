@@ -305,7 +305,7 @@ let stream=null,rec=null,sr=null,listening=false,recs={},player=new Audio();
 const speakingFox=on=>document.querySelectorAll('.fox').forEach(f=>f.classList.toggle('talk',on));
 async function say(text){
  speakingFox(true);
- try{if('speechSynthesis' in window){await new Promise(r=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.85;u.pitch=1.2;u.onend=r;u.onerror=r;speechSynthesis.speak(u);setTimeout(r,6000)})}}catch(e){}
+ try{if('speechSynthesis' in window){await new Promise(r=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.85;u.pitch=1.2;u.volume=1;u.onend=r;u.onerror=r;speechSynthesis.speak(u);setTimeout(r,6000)})}}catch(e){}
  speakingFox(false);
 }
 function stopListen(){try{sr&&sr.stop()}catch(e){}try{rec&&rec.state==='recording'&&rec.stop()}catch(e){}}
@@ -399,7 +399,6 @@ $('okBtn').onclick=()=>{$('par').classList.remove('on');result(true,'')};
 $('againBtn').onclick=()=>{$('par').classList.remove('on');result(false,'')};
 
 async function getStream(){
- if(stream)return stream;
  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});return stream;
 }
 let holding=false,pressT=0,micErr=false;
@@ -420,10 +419,10 @@ async function startListen(){
   pending++;
   try{
    const s=await getStream();
-   if(!holding){done();return}
+   if(!holding){try{s.getTracks().forEach(t=>t.stop())}catch(_){}stream=null;done();return}
    const chunks=[];rec=new MediaRecorder(s);
    rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-   rec.onstop=()=>{if(chunks.length&&Date.now()-pressT>350){if(recs[myIdx])URL.revokeObjectURL(recs[myIdx]);recs[myIdx]=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType||'audio/webm'}));if(idx===myIdx)$('myBtn').style.display=''}done()};
+   rec.onstop=()=>{try{s.getTracks().forEach(t=>t.stop())}catch(_){}stream=null;if(chunks.length&&Date.now()-pressT>350){if(recs[myIdx])URL.revokeObjectURL(recs[myIdx]);recs[myIdx]=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType||'audio/webm'}));if(idx===myIdx)$('myBtn').style.display=''}done()};
    rec.start();
   }catch(e){$('stRec').textContent='izin verilmedi';$('heard').textContent='Mikrofon açılamadı ('+(e&&e.name||'hata')+'). Tarayıcıda mikrofon iznini açın.';micErr=true;done()}
  }
@@ -446,6 +445,7 @@ function finishListen(){
  if(busy)return;
  if(micErr){micErr=false;return}
  if(!useSR){if(Date.now()-pressT<700){$('heard').textContent='Düğmeyi basılı tut, konuş, sonra bırak!';return}$('heard').textContent=recs[idx]?'Kaydedildi! Yeşil ▶ ile dinle.':'Ses kaydedilemedi, tekrar dene.';$('par').classList.add('on');$('hint').textContent='Çocuk doğru söyledi mi? Aşağıdan seçin.';return}
+ if(!heardAll.length&&recs[idx]){$('heard').textContent='Kaydedildi! Yeşil ▶ ile dinle.';$('par').classList.add('on');$('hint').textContent='Çocuk doğru söyledi mi? Aşağıdan seçin.';return}
  if(!heardAll.length){$('heard').textContent=Date.now()-pressT<700?'Düğmeyi basılı tut, konuş, sonra bırak!':'Bir şey duyamadım, tekrar dene!';return}
  const best=heardAll.find(t=>check([t]))||heardAll[0];
  $('heard').textContent='Duydum: "'+best+'"';
@@ -455,7 +455,7 @@ function finishListen(){
 function confetti(){const c=$('confetti');const cols=['#ff5a5f','#2bb673','#3aa6ff','#ffd23f','#ff8a2a','#8e5cf7'];
  c.innerHTML=Array.from({length:40},()=>`<i style="left:${Math.random()*100}%;background:${cols[Math.floor(Math.random()*6)]};animation-delay:${Math.random()*.5}s"></i>`).join('');setTimeout(()=>c.innerHTML='',2300)}
 
-$('startBtn').onclick=()=>{if(canRec)getStream().then(()=>$('stRec').textContent='açık').catch(e=>{$('stRec').textContent='izin verilmedi ('+e.name+')'});show('map');say("Hi! I'm Leo. Let's go on a long road together!")};
+$('startBtn').onclick=()=>{if(canRec)getStream().then(s=>{s.getTracks().forEach(t=>t.stop());stream=null;$('stRec').textContent='açık'}).catch(e=>{$('stRec').textContent='izin verilmedi ('+e.name+')'});show('map');say("Hi! I'm Leo. Let's go on a long road together!")};
 $('parentBtn').onclick=()=>show('parent');
 $('resetBtn').onclick=()=>{save={};store();paintStars();$('resetBtn').textContent='Sıfırlandı ✓'};
 paintStars();
